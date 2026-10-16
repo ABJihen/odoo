@@ -1,5 +1,10 @@
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
+import base64
+from io import BytesIO
+
+from werkzeug.datastructures import FileStorage
+
 from odoo.exceptions import AccessError, ValidationError
 from odoo.fields import Domain
 from odoo.http import request
@@ -206,3 +211,24 @@ class TestWebsiteForm(TransactionCase):
             authorized_fields,
             "Reference fields must not be offered in the website form builder.",
         )
+
+    def test_website_form_signature_property(self):
+        partner_properties = self.env['properties.base.definition']._get_definition_for_property_field(
+            'res.partner', 'properties',
+        )
+        partner_properties.properties_definition = [{'name': 'customer_signature', 'type': 'signature'}]
+        self.env['ir.model.fields'].formbuilder_whitelist('res.partner', ['properties'])
+
+        # A signature upload is stored in its property as base64 text, not as an
+        # attachment.
+        signature_file = FileStorage(BytesIO(b'signature image'))
+        with MockRequest(self.env):
+            data = WebsiteForm().extract_data(self.partner_model.sudo(), {'customer_signature': signature_file})
+        self.assertFalse(data['attachments'])
+        [signature_property] = data['record']['properties']
+        self.assertEqual(base64.b64decode(signature_property['value']), b'signature image')
+
+        # An upload over the 1 MB cap is rejected.
+        oversized_signature = FileStorage(BytesIO(bytes(1_000_001)))
+        with self.assertRaises(ValueError):
+            WebsiteForm().signature('customer_signature', oversized_signature)
