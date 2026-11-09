@@ -5,7 +5,13 @@
             <span t-out="this.formattedValue" />
         </t>
         <t t-else="">
+<<<<<<< a0f6390ad568427015a5a815821ae7961f8389e1
             <ModelFieldSelector t-props="this.selectorProps" />
+||||||| ffa16379df1468b4cefb80b76b0a9767f2a385b7
+            <ModelFieldSelector t-props="selectorProps" />
+=======
+            <ModelFieldSelector t-key="state.selectorKey" t-props="selectorProps" />
+>>>>>>> 9ed5e6786ccedb3c58c0a1ddfd0fbdbbae4b23ce
         </t>
     </t>
 </templates>
