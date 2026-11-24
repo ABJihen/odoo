@@ -660,10 +660,20 @@ class HrExpense(models.Model):
                 raise UserError(self.env._('You cannot delete a paid or approved expense.'))
 
     def write(self, vals):
+<<<<<<< 40815da134dc0bcff19eedd6a4c01bfa48db2218
         edited_fields = set(vals)
         if {'is_editable', 'can_approve'} & edited_fields:
+||||||| ddc89c840c2e09e7efc80072837489ac2f5fe46d
+
+        changed_fields_set = set(vals)
+        if {'is_editable', 'can_approve', 'can_refuse'} & changed_fields_set:
+=======
+        changed_fields_set = set(vals)
+        if {'is_editable', 'can_approve', 'can_refuse'} & changed_fields_set:
+>>>>>>> 2daae39a588c55431f95955c82f9b37a3244fda2
             raise UserError(self.env._("You cannot edit the security fields of an expense manually"))
 
+<<<<<<< 40815da134dc0bcff19eedd6a4c01bfa48db2218
         readonly_expenses = self.filtered(lambda e: not e.is_editable)
         if not self.env.su and readonly_expenses and readonly_expenses._get_locked_fields() & edited_fields:
             raise UserError(self.env._(
@@ -683,6 +693,32 @@ class HrExpense(models.Model):
         ):
             # Who is paid is decided before the submission, the payment follows it
             raise UserError(self.env._("Reset the expense to draft to change its payment mode."))
+||||||| ddc89c840c2e09e7efc80072837489ac2f5fe46d
+        if not self.env.su and (readonly_expenses := self.filtered(lambda e: not e.is_editable)):
+            is_unauthorised_edit = {'tax_ids', 'manager_id'} & changed_fields_set or (
+                    {'analytic_distribution', 'account_id'} & changed_fields_set and
+                    any(not e.can_edit_account for e in readonly_expenses)
+            )
+            if is_unauthorised_edit:
+                raise UserError(self.env._(
+                    "Uh-oh! You can’t edit this expense.\n\n"
+                    "Reach out to the administrators, flash your best smile, and see if they'll grant you the magical access you seek.",
+                ))
+=======
+        if not self.env.su and 'account_move_id' in vals:
+            raise AccessError(self.env._("You cannot edit the security fields of an expense manually"))
+
+        if not self.env.su and (readonly_expenses := self.filtered(lambda e: not e.is_editable)):
+            is_unauthorised_edit = {'tax_ids', 'manager_id'} & changed_fields_set or (
+                    {'analytic_distribution', 'account_id'} & changed_fields_set and
+                    any(not e.can_edit_account for e in readonly_expenses)
+            )
+            if is_unauthorised_edit:
+                raise UserError(self.env._(
+                    "Uh-oh! You can’t edit this expense.\n\n"
+                    "Reach out to the administrators, flash your best smile, and see if they'll grant you the magical access you seek.",
+                ))
+>>>>>>> 2daae39a588c55431f95955c82f9b37a3244fda2
 
         res = super().write(vals)
 
@@ -706,6 +742,8 @@ class HrExpense(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         expenses = super().create(vals_list)
+        if not self.env.su and expenses.filtered('account_move_id'):
+            raise AccessError(_("You cannot edit the security fields of an expense manually"))
         expenses.update_activities_and_mails()
         return expenses
 
