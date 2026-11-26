@@ -68,6 +68,45 @@ test("pay blocked when cannot proceed", async () => {
     expect(store.rpcLoading).toBe(false);
 });
 
+test("pay with a scanned table keeps the name typed by the customer", async () => {
+    const store = await setupSelfPosEnv("mobile", "table", "each");
+    store.config.use_presets = true;
+    const order = await getFilledSelfOrder(store);
+    const table = store.models["restaurant.table"].getFirst();
+    table.identifier = "test-table-identifier";
+    store.router.addTableIdentifier(table);
+    const comp = await mountWithCleanup(CartPage, {});
+
+    order.preset_id = store.models["pos.preset"].get(21); // identification "name"
+    order.floating_order_name = "Samuel";
+    await comp.pay();
+    expect(order.id).toBeOfType("number");
+    expect(order.floating_order_name).toBe("Samuel");
+});
+
+test("selectTableDependingOnMode only generates a name when the customer gave none", async () => {
+    const store = await setupSelfPosEnv("mobile", "table", "each");
+    const order = await getFilledSelfOrder(store);
+    const table = store.models["restaurant.table"].getFirst();
+    const generatedName = `Self-Order T ${table.table_number}`;
+    const comp = await mountWithCleanup(CartPage, {});
+    const getNameAfterSelection = (presetId, name) => {
+        order.preset_id = store.models["pos.preset"].get(presetId);
+        order.floating_order_name = name;
+        comp.selectTableDependingOnMode(table);
+        return order.floating_order_name;
+    };
+
+    // Name or address required: the typed name is kept
+    expect(getNameAfterSelection(21, "Samuel")).toBe("Samuel");
+    expect(getNameAfterSelection(24, "Delivery - Samuel")).toBe("Delivery - Samuel");
+    expect(getNameAfterSelection(21, false)).toBe(generatedName);
+
+    // No identification: the name follows the selected table
+    expect(getNameAfterSelection(20, false)).toBe(generatedName);
+    expect(getNameAfterSelection(20, "Self-Order T 999")).toBe(generatedName);
+});
+
 test("canChangeQuantity", async () => {
     const store = await setupSelfPosEnv();
     const order = await getFilledSelfOrder(store);
