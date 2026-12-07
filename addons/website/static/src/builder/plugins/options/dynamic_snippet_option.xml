@@ -64,9 +64,20 @@
         </BuilderSelect>
     </BuilderRow>
     <BuilderRow label.translate="Cover Image" t-if="isSingleMode and !!this.showCoverImageOption?.()">
+<<<<<<< 81171d3e8e4966975dd785a08c03a53bfc7f96dd
         <BuilderButtonGroup>
             <BuilderButton ltrRtlMapping="'left-right'" title.translate="Left" classAction="'s_dynamic_snippet_cover_left'" icon="'horizontal_align_left'"/>
             <BuilderButton ltrRtlMapping="'left-right'" title.translate="Right" classAction="''" icon="'horizontal_align_right'"/>
+||||||| 640a3415401cd56a1bb0884dea07134d1ef79485
+        <BuilderButtonGroup>
+            <BuilderButton ltrRtlMapping="'left-right'" title.translate="Left" classAction="'s_dynamic_snippet_cover_left'" iconImg="'/website/static/src/img/snippets_options/pos_left.svg'"/>
+            <BuilderButton ltrRtlMapping="'left-right'" title.translate="Right" classAction="''" iconImg="'/website/static/src/img/snippets_options/pos_right.svg'"/>
+=======
+        <BuilderCheckbox t-if="!!this.coverImageActiveParam?.()" id="'cover_image_active_opt'" action="'customizeTemplate'" actionParam="this.coverImageActiveParam()"/>
+        <BuilderButtonGroup t-if="!this.coverImageActiveParam?.() or this.isActiveItem('cover_image_active_opt')">
+            <BuilderButton ltrRtlMapping="'left-right'" title.translate="Left" classAction="'s_dynamic_snippet_cover_left'" iconImg="'/website/static/src/img/snippets_options/pos_left.svg'"/>
+            <BuilderButton ltrRtlMapping="'left-right'" title.translate="Right" classAction="''" iconImg="'/website/static/src/img/snippets_options/pos_right.svg'"/>
+>>>>>>> 7da4f5d3f29f6459c683512976b38432f5723e96
         </BuilderButtonGroup>
     </BuilderRow>
     <BuilderRow id="this.number_of_records_opt_row" label.translate="Fetched Elements" t-if="!!this.dynamicOptionParams.domState.filterId or isSingleMode">
