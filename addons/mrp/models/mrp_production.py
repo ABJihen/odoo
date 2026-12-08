@@ -86,6 +86,7 @@ class MrpProduction(models.Model):
     origin = fields.Char(
         'Source', copy=False,
         help="Reference of the document that generated this production order request.")
+    sequence = fields.Integer('Sequence', default=1, required=True)
 
     product_id = fields.Many2one(
         'product.product', 'Product',
@@ -1070,6 +1071,30 @@ class MrpProduction(models.Model):
                 fields.Date.context_today(production, timestamp=production.date_finished) > today
             ):
                 raise ValidationError(_("The end date cannot be set in the future."))
+
+    def web_resequence(self, specification, field_name='sequence', offset=0):
+        # Loop through productions from the later one to the sooner one. Make sure the date_start are
+        # always decreasing. If not, set the same than the next one then set the sequence to keep the
+        # order.
+        max_seq = len(self)
+        dec_productions = list(reversed(self))
+        for idx, mo in enumerate(dec_productions):
+            if idx == 0:
+                continue
+            if not mo.date_start or not dec_productions[idx - 1].date_start:
+                continue
+            # The production is planned later than the next one. To correct this, we set the same
+            # date_start than the next one and set a sequence number lower to stay in a sooner
+            # position
+            if mo.date_start >= dec_productions[idx - 1].date_start:
+                vals = {
+                    'date_start': dec_productions[idx - 1].date_start,
+                    'sequence': max_seq - idx,
+                }
+                mo.with_context(bypass_duration_calculation=True).write(vals)
+                dec_productions[idx - 1].sequence = max_seq - idx + 1
+        self.workorder_ids.action_replan()
+        return self.web_read({'date_start': {}, 'date_finished': {}, 'sequence': {}})
 
     def write(self, vals):
         if 'product_id' in vals and self.state != 'draft':
