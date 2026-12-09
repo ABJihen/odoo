@@ -225,6 +225,7 @@ registry.category("web_tour.tours").add("website_form_editor_tour_results", {
 registry.category("web_tour.tours").add("website_form_contactus_submit", {
     url: "/contactus",
     steps: () => [
+<<<<<<< e04063256e48b43757916eb05dc9dbdfa912f78b
         // As the demo portal user, only two inputs needs to be filled to send
         // the email
         {
@@ -255,6 +256,115 @@ registry.category("web_tour.tours").add("website_form_contactus_submit", {
 });
 registry.category("web_tour.tours").add("website_form_contactus_check_changed_email", {
     url: "/contactus",
+||||||| eb47a82787123bacc4cf31d5157aeb442abb46f9
+    // As the demo portal user, only two inputs needs to be filled to send
+    // the email
+    {
+        isActive: ["body:has(.o-livechat-root)"],
+        trigger: ":shadow span:contains(select an option above)",
+    },
+    {
+        content: "Fill in the subject",
+        trigger: 'input[name="subject"]',
+        run: "edit Test",
+    },
+    {
+        content: 'Fill in the message',
+        trigger: 'textarea[name="description"]',
+        run: "edit Test",
+    },
+    {
+        content: 'Send the form',
+        trigger: '.s_website_form_send',
+        run: "click",
+        expectUnloadPage: true,
+    },
+    {
+        content: 'Check form is submitted without errors',
+        trigger: '#wrap:has(h1:contains("Thank You!"))',
+    },
+]});
+registry.category("web_tour.tours").add('website_form_contactus_check_changed_email', {
+    url: '/contactus',
+=======
+    // As the demo portal user, only two inputs needs to be filled to send
+    // the email
+    {
+        isActive: ["body:has(.o-livechat-root)"],
+        trigger: ":shadow span:contains(select an option above)",
+    },
+    {
+        content: "Fill in the subject",
+        trigger: 'input[name="subject"]',
+        run: "edit Test",
+    },
+    {
+        content: 'Fill in the message',
+        trigger: 'textarea[name="description"]',
+        run: "edit Test",
+    },
+    {
+        content: 'Send the form',
+        trigger: '.s_website_form_send',
+        run: "click",
+        expectUnloadPage: true,
+    },
+    {
+        content: 'Check form is submitted without errors',
+        trigger: '#wrap:has(h1:contains("Thank You!"))',
+    },
+]});
+registry.category("web_tour.tours").add("website_form_phone_geoip_prefix", {
+    url: "/contactus",
+    steps: () => [
+    {
+        content: "The phone is prefilled with the visitor's country code",
+        trigger: "input[name=phone]:value(+32)",
+    },
+    {
+        trigger: "input[name=name]",
+        run: "edit John Doe",
+    },
+    {
+        trigger: "input[name=email_from]",
+        run: "edit john@doe.example.com",
+    },
+    {
+        trigger: "input[name=subject]",
+        run: "edit Test",
+    },
+    {
+        trigger: "textarea[name=description]",
+        run: "edit Test",
+    },
+    {
+        trigger: ".s_website_form_send",
+        run: "click",
+    },
+    {
+        content: "The required phone holding only the country code is invalid",
+        trigger: "input[name=phone].is-invalid",
+        run() {
+            // Make it optional: it is now left out of the sent data, but not
+            // a filled phone with the same name
+            this.anchor.required = false;
+            const filledPhoneEl = this.anchor.cloneNode();
+            filledPhoneEl.value = "0470123456";
+            this.anchor.after(filledPhoneEl);
+        },
+    },
+    {
+        trigger: ".s_website_form_send",
+        run: "click",
+        expectUnloadPage: true,
+    },
+    {
+        trigger: '#wrap:has(h1:contains("Thank You!"))',
+    },
+]});
+registry.category("web_tour.tours").add('website_form_contactus_check_changed_email', {
+    url: '/contactus',
+>>>>>>> 76149fb2d70d1a7934dd79e2ea46f32117df1cca
     steps: () => [
         {
             content: "Check that the recipient email is updated",
