@@ -83,6 +83,28 @@ registerStoreHandler("res.role", function store_get_res_role(store, params) {
     store.add(ResRole.browse(roleId), ["name", "user_ids_count"]);
 });
 
+registerStoreHandler("/mail/role/members", function store_get_role_members(store, params) {
+    /** @type {import("mock_models").ResPartner} */
+    const ResPartner = this.env["res.partner"];
+    /** @type {import("mock_models").ResRole} */
+    const ResRole = this.env["res.role"];
+    /** @type {import("mock_models").ResUsers} */
+    const ResUsers = this.env["res.users"];
+    const roleIds = ResRole.search([["id", "=", params.role_id]]);
+    const offset = params.offset ?? 0;
+    const userIds = ResUsers.search([["role_ids", "in", roleIds]]);
+    const partnerIds = ResPartner.browse(ResUsers.browse(userIds).map((user) => user.partner_id))
+        .sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id)
+        .slice(offset, offset + Math.max(1, Math.min(params.limit, 100)))
+        .map((partner) => partner.id);
+    store.resolve_data_request((r) => {
+        if (!offset) {
+            r.one("role", ["name"], { value: ResRole.browse(roleIds) });
+        }
+        r.many("partners", ["name", "write_date"], { value: ResPartner.browse(partnerIds) });
+    });
+});
+
 registerStoreHandler("mail.activity", function store_get_mail_activity(store, params) {
     /** @type {import("mock_models").MailActivity} */
     const MailActivity = this.env["mail.activity"];
