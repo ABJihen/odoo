@@ -708,6 +708,9 @@ class HrTimeRule(models.Model):
         - Deficit: per period, only the lowest sequence rule is kept; the missing hours are
           placed as new output records in the free slots after the deficit start (not
           covered by other records of the model), minus what earlier runs already created.
+          The outputs of earlier runs of the rule are credited again for the hours of the
+          deficit they cover, first those they overlap, and are marked for a review
+          (``_mark_time_rule_outputs_stale``) when they cover more than the deficit.
 
         :param dict excess: ``{employee: {source: [_Iv]}}``
         :param dict deficit: ``{employee: {source: [(start, stop, rule)]}}``
@@ -733,6 +736,7 @@ class HrTimeRule(models.Model):
             tz = ZoneInfo(employee._get_tz())
             for source, intervals in by_source.items():
                 all_source_ids.add(source.id)
+                start_field, end_field = source._time_rule_span_start_field, source._time_rule_span_end_field
                 # group by period, pick the lowest-sequence rule per period
                 by_period = defaultdict(list)
                 for iv_start, iv_end, rule in intervals:
@@ -746,28 +750,61 @@ class HrTimeRule(models.Model):
                         period_key = iv_start.date()
                     by_period[period_key].append((iv_start, iv_end, rule))
                 for period_key, period_ivs in by_period.items():
-                    winning_rule = min(period_ivs, key=lambda t: t[2].sequence)[2]
-                    period_end_date = period_key + timedelta(1)
-                    period_end = _to_utc(datetime.combine(period_end_date, time.min), tz)
-                    for iv_start, iv_end, rule in period_ivs:
-                        if rule != winning_rule:
-                            continue
-                        deficit_hours = (iv_end - iv_start).total_seconds() / 3600
-                        if not rule.work_entry_type_id:
+                    rule = min(period_ivs, key=lambda t: t[2].sequence)[2]
+                    rule_ivs = sorted((iv_start, iv_end) for iv_start, iv_end, iv_rule in period_ivs if iv_rule == rule)
+                    if not rule.work_entry_type_id:
+                        for iv_start, iv_end in rule_ivs:
+                            deficit_hours = (iv_end - iv_start).total_seconds() / 3600
                             deficit_alloc.append([employee, rule, deficit_hours, source, source])
-                            continue
-                        pp = rule._get_pp_frozenset()
-                        df = _to_utc(iv_start, tz)
-                        occupied = source._get_time_rule_deficit_occupied(employee.id, df, period_end)
-                        already_covered = source._get_time_rule_deficit_already_covered(rule, df, period_end)
-                        remaining = max(0.0, deficit_hours - already_covered)
-                        for slot_s, slot_e, _ in Intervals([(df, period_end, dummy)]) - occupied:
+                        continue
+                    period_days = 7 if rule.quantity_period == 'week' else 1
+                    period_start = _to_utc(datetime.combine(period_key - timedelta(period_days - 1), time.min), tz)
+                    period_end = _to_utc(datetime.combine(period_key + timedelta(1), time.min), tz)
+                    period = Intervals([(period_start, period_end, dummy)])
+                    deficit_iv = Intervals([
+                        (_to_utc(iv_start, tz), _to_utc(iv_end, tz), dummy) for iv_start, iv_end in rule_ivs
+                    ])
+                    deficit_hours = sum_intervals(deficit_iv)
+
+                    # the outputs of earlier runs cover the deficit, each hour once. An output
+                    # inside the deficit covers its own hours. The others, placed later because
+                    # the deficit was occupied, cover the first hours still missing.
+                    outputs = source._get_time_rule_deficit_outputs(rule, period_start, period_end)
+                    output_ivs = {
+                        output: period & Intervals([(output[start_field], output[end_field], dummy)])
+                        for output in outputs
+                    }
+                    covered_iv = Intervals([iv for ivs in output_ivs.values() for iv in ivs])
+                    covered = sum_intervals(covered_iv)
+                    covered_inside = sum_intervals(covered_iv & deficit_iv)
+                    if covered - deficit_hours > 1e-6:
+                        outputs._mark_time_rule_outputs_stale()
+
+                    # these outputs are evaluated again with the sources, so they are credited
+                    # again, first for the hours of the deficit they overlap
+                    covered_elsewhere = min(deficit_hours, covered) - covered_inside
+                    for output, ivs in output_ivs.items():
+                        inside = sum_intervals(ivs & deficit_iv)
+                        elsewhere = max(0.0, min(covered_elsewhere, sum_intervals(ivs) - inside))
+                        covered_elsewhere -= elsewhere
+                        if inside + elsewhere > 1e-6:
+                            deficit_alloc.append([employee, rule, inside + elsewhere, source, output])
+
+                    missing = _trim_hours_from_start(list(deficit_iv - covered_iv), covered - covered_inside)
+                    if not missing:
+                        continue
+                    pp = rule._get_pp_frozenset()
+                    first_start = missing[0][0]
+                    occupied = source._get_time_rule_deficit_occupied(employee.id, first_start, period_end)
+                    free = Intervals([(first_start, period_end, dummy)]) - occupied
+                    for missing_start, missing_end, _ in missing:
+                        remaining = (missing_end - missing_start).total_seconds() / 3600
+                        for slot_s, slot_e, _ in free & Intervals([(missing_start, period_end, dummy)]):
                             if remaining <= 1e-6:
                                 break
+                            slot_e = min(slot_e, slot_s + timedelta(hours=remaining))
                             slot_hours = (slot_e - slot_s).total_seconds() / 3600
-                            if slot_hours > remaining:
-                                slot_e = slot_s + timedelta(hours=remaining)
-                                slot_hours = remaining
+                            free -= Intervals([(slot_s, slot_e, dummy)])
                             # log against the output record (resolved after create())
                             # so deleting the output precisely reverses its own allocation effect
                             pending_deficit_log_sources.append((len(deficit_alloc), len(create_vals)))
@@ -782,10 +819,12 @@ class HrTimeRule(models.Model):
 
                 # credit displaced rules (acc) that had their classification overwritten.
                 # they produced no output record but still earn allocation for the hours they claimed.
+                acc_credits = []  # (alloc index, interval), logged on the output holding the interval
                 for iv in intervals:
                     if iv.end > iv.start:
                         hours = (iv.end - iv.start).total_seconds() / 3600
                         for prev_rule in iv.acc:
+                            acc_credits.append((len(excess_alloc), iv))
                             excess_alloc.append([employee, prev_rule, hours, source, source])
 
                 output_intervals = self._resolve_output_intervals(intervals)
@@ -929,6 +968,11 @@ class HrTimeRule(models.Model):
                     iv_end_utc = _to_utc(iv.end, tz)
                     # new output record being created; log_source resolved to it after create()
                     pending_log_sources.append((len(excess_alloc), len(create_vals)))
+                    # the credits of the rules it displaced go on it too, so the source keeps only its own
+                    pending_log_sources.extend(
+                        (alloc_idx, len(create_vals)) for alloc_idx, acc_iv in acc_credits
+                        if iv.start <= acc_iv.start and acc_iv.end <= iv.end
+                    )
                     iv_gets_break = not break_pool_secs or (iv.wet == src_wet and iv.pp == src_pp)
                     vals = source._get_time_rule_output_vals(iv.rule, iv_start_utc, iv_end_utc, iv.pp)
                     if iv_gets_break and src_break_h and break_span_secs:
