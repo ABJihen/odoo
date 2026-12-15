@@ -8,4 +8,13 @@ export class MrpProductionKanbanRenderer extends KanbanRenderer {
         KanbanHeader: MrpProductionKanbanHeader,
         KanbanRecord: MrpProductionKanbanRecord,
     };
+
+    isMovableField(field) {
+        return field.name === "date_start" || super.isMovableField(field);
+    }
+
+    async sortRecordDrop(dataRecordId, params) {
+        await super.sortRecordDrop(dataRecordId, params);
+        await this.props.list.model.load();
+    }
 }
