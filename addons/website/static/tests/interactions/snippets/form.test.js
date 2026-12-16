@@ -1,6 +1,6 @@
 import { setupInteractionWhiteList, startInteractions } from "@web/../tests/public/helpers";
 
-import { describe, expect, test } from "@odoo/hoot";
+import { beforeEach, describe, expect, test } from "@odoo/hoot";
 import {
     animationFrame,
     clear,
@@ -14,7 +14,7 @@ import {
 } from "@odoo/hoot-dom";
 import { advanceTime, mockDate, runAllTimers } from "@odoo/hoot-mock";
 
-import { contains, onRpc } from "@web/../tests/web_test_helpers";
+import { contains, mockService, onRpc } from "@web/../tests/web_test_helpers";
 import { startInteractionsWithSnippet } from "../helpers";
 
 setupInteractionWhiteList(["website.form", "website.post_link", "website.form.add_other_option"]);
@@ -1023,4 +1023,83 @@ test("required checkbox group has one error message for the group", async () => 
         const errorMessageEl = queryOne(`#${checkboxEl.getAttribute("aria-errormessage")}`);
         expect(errorMessageEl).toHaveText("Please select at least one option.");
     }
+});
+
+describe("signature field", () => {
+    const signatureFormTemplate = /* html */ `
+        <section class="s_website_form">
+            <form action="/website/form/" data-model_name="mail.mail">
+                <div class="s_website_form_field">
+                    <input type="file" class="s_website_form_input s_website_form_signature_input" name="signature" required="">
+                    <button type="button" class="s_website_form_signature_sign form-control">
+                        <img class="s_website_form_signature_preview">
+                        <span class="s_website_form_signature_hint"><span class="s_website_form_signature_hint_text"></span></span>
+                    </button>
+                    <div class="s_website_form_signature_actions">
+                        <span class="s_website_form_signature_replace_text"></span>
+                        <button type="button" class="s_website_form_signature_clear"><span class="s_website_form_signature_clear_text"></span></button>
+                    </div>
+                </div>
+                <div class="s_website_form_field s_website_form_field_hidden_if" data-visibility-dependency="signature" data-visibility-comparator="fileSet">
+                    <input type="text" class="s_website_form_input" name="signed_note">
+                </div>
+                <span id="s_website_form_result"></span>
+                <a href="#" role="button" class="s_website_form_send">Submit</a>
+            </form>
+        </section>
+    `;
+
+    beforeEach(() => {
+        mockService("dialog", {
+            add: (_, { uploadSignature }) => {
+                uploadSignature({
+                    signatureImage:
+                        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+                });
+                return () => {};
+            },
+        });
+    });
+
+    test("is required, can be signed and cleared, and shows dependent fields", async () => {
+        await startInteractions(signatureFormTemplate);
+        expect(".s_website_form_signature_hint").toHaveText("Click to Sign");
+        await contains("a.s_website_form_send").click();
+        expect(".s_website_form_signature_sign").toBeFocused();
+        expect(".s_website_form_signature_sign").toHaveClass("is-invalid");
+        const errorMessageId = queryOne(".s_website_form_signature_sign").getAttribute(
+            "aria-errormessage"
+        );
+        expect(`#${errorMessageId}`).toHaveText("Please sign this field.");
+
+        await contains(".s_website_form_signature_sign").click();
+        expect(".s_website_form_signature_preview").not.toHaveClass("d-none");
+        expect(".s_website_form_signature_hint").toHaveClass("d-none");
+        expect(".s_website_form_signature_actions").not.toHaveClass("d-none");
+        expect("[name=signed_note]").toBeVisible();
+        expect(".s_website_form_signature_replace_text").toHaveText("Click anywhere to replace");
+        expect(".s_website_form_signature_clear").toHaveText("Clear");
+        expect(".s_website_form_signature_clear").toHaveAttribute("aria-label", "Clear signature");
+
+        await contains(".s_website_form_signature_clear").click();
+        expect(".s_website_form_signature_preview").toHaveClass("d-none");
+        expect(".s_website_form_signature_hint").not.toHaveClass("d-none");
+        expect(".s_website_form_signature_actions").toHaveClass("d-none");
+        expect(".s_website_form_signature_sign").toBeFocused();
+        expect("[name=signed_note]").not.toBeVisible();
+    });
+
+    test("is submitted as a PNG", async () => {
+        onRpc("/website/form/mail.mail", async (request) => {
+            const signature = (await request.formData()).get("signature[0][0]");
+            expect(signature.name).toBe("signature.png");
+            expect(signature.type).toBe("image/png");
+            expect.step("submitted");
+            return {};
+        });
+        await startInteractions(signatureFormTemplate);
+        await contains(".s_website_form_signature_sign").click();
+        await contains("a.s_website_form_send").click();
+        expect.verifySteps(["submitted"]);
+    });
 });
