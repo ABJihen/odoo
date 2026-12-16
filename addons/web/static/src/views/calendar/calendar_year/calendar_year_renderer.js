@@ -8,6 +8,10 @@ import { CalendarYearPopover } from "@web/views/calendar/calendar_year/calendar_
 
 import { Component, useEffect, useRef } from "@odoo/owl";
 
+function getWeekNumber(date) {
+    return getLocalYearAndWeek(date).week;
+}
+
 export class CalendarYearRenderer extends Component {
     static components = {
         Popover: CalendarYearPopover,
@@ -68,7 +72,7 @@ export class CalendarYearRenderer extends Component {
             timeZone: luxon.Settings.defaultZone.name,
             titleFormat: { month: "long", year: "numeric" },
             unselectAuto: false,
-            weekNumberCalculation: (date) => getLocalYearAndWeek(date).week,
+            weekNumberCalculation: getWeekNumber,
             weekNumbers: false,
             weekNumberFormat: { week: "numeric" },
             windowResize: this.onWindowResize,
