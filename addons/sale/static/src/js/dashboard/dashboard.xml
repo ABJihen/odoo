@@ -9,7 +9,7 @@
                     <button
                         t-if="this.isCardVisible(card)"
                         t-att-title="card.title"
-                        class="o_dashboard_card btn flex-grow-1 d-md-flex d-lg-block align-items-md-baseline justify-content-md-center gap-md-1 py-2 px-4 lh-sm"
+                        class="o_dashboard_card btn d-flex flex-column flex-grow-1 flex-basis-0 py-2 px-2 lh-sm text-nowrap"
                         t-att-class="this.getDashboardCardAdditionalClass(card.key)"
                         t-att-style="this.getDashboardCardStyle(card.key)"
                         t-on-click="this.handleCardClick"
@@ -25,7 +25,7 @@
             </div>
 
             <!-- Right Section -->
-            <div class="d-flex flex-column flex-md-row border rounded-3 pb-2 py-md-2 w-100 w-md-auto gap-2 gap-md-0 bg-view">
+            <div class="d-none d-md-flex border rounded-3 pb-2 py-md-2 w-100 w-md-auto gap-2 gap-md-0 bg-view">
                 <div class="o_date_filter_wrapper d-flex align-items-center py-2 px-3 bg-200 bg-opacity-75">
                     <DateFilterButton update.bind="this.loadDashboardData" selectedDateFilter="this.state.selectedDateFilter"/>
                 </div>
