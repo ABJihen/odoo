@@ -76,19 +76,21 @@
                 <templates>
                     <t t-name="card">
                         <div class="d-flex align-items-center mb-2">
-                            <field name="partner_id" widget="many2one_avatar" class="me-2"/>
-                            <field name="partner_id" class="fw-bolder fs-5 me-2"/>
+                            <field name="name"/>
                             <field name="amount_total" widget="monetary" class="fw-bolder ms-auto flex-shrink-0"/>
                         </div>
+                        <div class="d-flex align-items-center mb-2">
+                            <field name="partner_id" widget="many2one_avatar" class="me-2"/>
+                            <field name="partner_id" class="fw-bolder fs-5"/>
+                        </div>
                         <footer class="align-items-end">
-                            <div class="d-flex flex-wrap gap-1 text-muted text-nowrap">
-                                <field name="name"/>
-                                <field name="date_order"/>
-                                <field name="activity_ids" widget="kanban_activity"/>
-                            </div>
                             <field name="state"
                                 widget="label_selection"
-                                options="{'classes': {'draft': 'info', 'cancel': 'default', 'sale': 'success'}}" class="ms-auto"/>
+                                options="{'classes': {'draft': 'info', 'cancel': 'default', 'sale': 'success'}}"/>
+                            <div class="text-muted text-nowrap">
+                                <field name="date_order"/>
+                            </div>
+                            <field name="activity_ids" widget="kanban_activity" class="ms-auto"/>
                         </footer>
                     </t>
                 </templates>
