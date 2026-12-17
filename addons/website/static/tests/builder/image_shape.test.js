@@ -1,5 +1,5 @@
 import { click, describe, expect, queryOne, test } from "@odoo/hoot";
-import { queryFirst, advanceTime, animationFrame, setInputRange } from "@odoo/hoot-dom";
+import { queryFirst, waitUntil, advanceTime, animationFrame, setInputRange } from "@odoo/hoot-dom";
 import { contains, onRpc } from "@web/../tests/web_test_helpers";
 import { Plugin } from "@html_editor/plugin";
 import {
@@ -588,7 +588,11 @@ test("Should change the speed of an animated shape", async () => {
     expect(`:iframe .test-options-target img`).not.toHaveAttribute("src", originalSrc);
     expect(`[data-action-id="setImageShapeSpeed"] input[type="number"]`).toHaveValue(3);
     await setInputRange(`[data-action-id="setImageShapeSpeed"] input`, -2);
-    expect(`[data-action-id="setImageShapeSpeed"] input[type="number"]`).toHaveValue(0.33);
+
+    await editor.shared.operation.next(() => {});
+    expect(`:iframe .test-options-target img`).toHaveAttribute("data-shape-animation-speed", "-2");
+    // The input's value flickers back to "3", we wait until it has the right value
+    await waitUntil(() => queryFirst('[data-action-id="setImageShapeSpeed"] input[type="number"]').value === "0.33");
 });
 describe("toggle ratio", () => {
     test("Should not be able to toggle the ratio of a pattern_wave_4", async () => {
