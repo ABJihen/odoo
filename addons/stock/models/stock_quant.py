@@ -1130,6 +1130,7 @@ class StockQuant(models.Model):
             ).lot_stock_id
 
     def _apply_inventory(self, date=None):
+        self |= self._get_zeroed_misplaced_quants()
         # Consider the inventory_quantity as set => recompute the inventory_diff_quantity if needed
         self.inventory_quantity_set = True
         move_vals = []
@@ -1169,6 +1170,70 @@ class StockQuant(models.Model):
         for quant in self:
             quant.inventory_date = date_by_location[quant.location_id]
         self.action_clear_inventory_quantity()
+
+    def _get_zeroed_misplaced_quants(self):
+        counted_quants = self.filtered(
+            lambda q: q.location_id.usage == 'internal' and q.uom_id.compare(q.inventory_quantity, 0) > 0)
+
+        lot_targets = {
+            quant.lot_id: (quant.location_id, quant.package_id)
+            for quant in counted_quants if quant.lot_id and quant.product_id.tracking == 'serial'
+        }
+        package_targets = {
+            quant.package_id: quant.location_id
+            for quant in counted_quants if quant.package_id
+        }
+
+        misplaced = self._get_misplaced_quants(lot_targets, package_targets).values()
+        to_zero = self.env['stock.quant'].union(misplaced) - self
+        to_zero.with_context(inventory_mode=True).inventory_quantity = 0
+        return to_zero
+
+    @api.model
+    def _get_misplaced_quants(self, lot_targets: dict, package_targets: dict) -> dict:
+        """Find the SNs and the packages scanned somewhere that isn't set as their location.
+
+        :param lot_targets: {lot: (location, package)}
+               SN and the location it was found in (and its package, possibly empty)
+        :param package_targets: {package: location}
+               package and the location it was found in
+        :return: {(location, package or False, unpack): quants} where to move which quants
+        """
+        quants_to_move = defaultdict(lambda: self.env['stock.quant'])
+        if not lot_targets and not package_targets:
+            return quants_to_move
+
+        lots = self.env['stock.lot'].union(lot_targets)
+        packages = self.env['stock.package'].union(package_targets)
+        quants = self.search([
+            ('quantity', '>', 0),
+            ('location_id.usage', '=', 'internal'),
+            '|', ('lot_id', 'in', lots.ids), ('package_id', 'in', packages.ids),
+        ])
+
+        # Skip quants that are already in the right place.
+        packages_to_skip, lots_to_skip = set(), set()
+        for quant in quants:
+            if quant.package_id in package_targets:
+                if quant.location_id == package_targets[quant.package_id]:
+                    packages_to_skip.add(quant.package_id)
+            elif (quant.location_id, quant.package_id) == lot_targets[quant.lot_id]:
+                lots_to_skip.add(quant.lot_id)
+
+        for quant in quants:
+            if quant.package_id in package_targets:
+                if quant.package_id in packages_to_skip:
+                    continue
+                location, package = package_targets[quant.package_id], False
+                unpack = False
+            else:
+                if quant.lot_id in lots_to_skip:
+                    continue
+                location, package = lot_targets[quant.lot_id]
+                unpack = not package
+            if not location.company_id or location.company_id == quant.company_id:
+                quants_to_move[location, package or False, unpack] |= quant
+        return quants_to_move
 
     @api.model
     def _update_available_quantity(self, product_id, location_id, quantity=False, reserved_quantity=False, lot_id=None, package_id=None, owner_id=None, in_date=None):
