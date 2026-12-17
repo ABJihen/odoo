@@ -5683,14 +5683,54 @@ class BaseModel(metaclass=MetaModel):
         return self.with_env(self.env(su=flag))
 
     @api.private
-    def with_user(self, user: BaseModel | IdType) -> Self:
+    def with_user(self, user: BaseModel | IdType, *, reset_access: bool = False) -> Self:
         """ Return a new version of this recordset attached to the given user, in
         non-superuser mode, unless `user` is the superuser (by convention, the
         superuser is always in superuser mode.)
+
+        The access scope of the environment (see :meth:`with_group`) is kept
+        when the user does not change, and reset when it does.  With
+        ``reset_access=True``, it is reset in both cases.
         """
         if not user:
             return self
+        if reset_access:
+            from .environments import NO_ACCESS_SCOPE  # noqa: PLC0415 (circular import)
+            return self.with_env(self.env(user=user, su=False, access_scope=NO_ACCESS_SCOPE))
         return self.with_env(self.env(user=user, su=False))
+
+    @api.private
+    def with_group(self, *groups: str | int | BaseModel, exclusive: bool = False) -> Self:
+        """ Return a new version of this recordset where the current user has the
+        given groups, and the groups they imply, on top of its own groups or,
+        with ``exclusive=True``, instead of them.
+
+        :param groups: external ids, ids or records of ``res.groups``
+        :param exclusive: whether the user has the given groups only, which
+            limits its access rights to the ones of those groups
+        :raise TypeError: if a group is not an external id, an id or a record
+        :raise ValueError: if a group does not exist, or if the user would have
+            several user types (e.g. internal and portal)
+
+        The effective groups are computed when calling this method: changing the
+        groups of the user afterwards has no effect on the returned recordset.
+        They are kept by :meth:`sudo` and by :meth:`with_user` on the same user,
+        and reset by :meth:`with_user` on another user.
+
+        Code deciding what the current user may do must read its groups with
+        :meth:`~odoo.addons.base.models.res_users.ResUsers.has_group` (or
+        ``_get_group_ids()``), as ``all_group_ids`` is the real membership of
+        the user.  The adjustment only lasts while the environment is used, so
+        this is not a sandbox for untrusted code.
+
+        The superuser is always in superuser mode, which bypasses access rights:
+        for it, ``exclusive=True`` narrows :meth:`has_group` but not its access.
+        """
+        if exclusive and self.env.uid == SUPERUSER_ID:
+            _logger.warning("with_group(exclusive=True) does not limit the access rights of the superuser")
+        base_group_ids = () if exclusive else self.env.user._get_group_ids()
+        group_ids = self.env['res.groups']._get_scope_group_ids(groups, base_group_ids)
+        return self.with_env(self.env(access_scope=self.env.access_scope._replace(group_ids=group_ids)))
 
     @api.private
     def with_company(self, company: BaseModel | IdType) -> Self:
