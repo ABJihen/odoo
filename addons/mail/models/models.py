@@ -26,10 +26,10 @@ class Base(models.AbstractModel):
     # ORM
     # ------------------------------------------------------------
 
-    def with_user(self, user):
+    def with_user(self, user, *, reset_access=False):
         """Override to ensure the guest context is removed as the target user in a with_user should
         never be considered as being the guest of the outside env."""
-        return super().with_user(user).with_context(guest=None)
+        return super().with_user(user, reset_access=reset_access).with_context(guest=None)
 
     def _additional_allowed_keys_properties_definition(self):
         return super()._additional_allowed_keys_properties_definition() + ('tracking',)
