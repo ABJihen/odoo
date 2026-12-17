@@ -13,6 +13,7 @@ import {
     watchListeners,
 } from "@odoo/hoot";
 import { collectGarbageAndReport } from "@web/../lib/hoot/core/gc";
+import { App } from "@odoo/owl";
 
 import { disposeBootstrapInstances } from "./bootstrap.hoot";
 import { mockBrowserFactory } from "./mock_browser.hoot";
@@ -372,6 +373,7 @@ function unfreezeModel(model) {
 /** @extends {OdooModuleLoader} */
 class ModuleSetLoader extends loader.constructor {
     cleanups = [];
+    initialApps = new Set(App.apps);
     preventGlobalDefine = false;
 
     /**
@@ -416,6 +418,15 @@ class ModuleSetLoader extends loader.constructor {
 
         while (this.cleanups.length) {
             this.cleanups.pop()();
+        }
+
+        // Each module set runs the render module again, with its own app
+        if (this.modules.get(RENDER_MODULE_NAME) !== loader.modules.get(RENDER_MODULE_NAME)) {
+            for (const app of App.apps) {
+                if (app.name === "renderToString" && !this.initialApps.has(app)) {
+                    app.destroy();
+                }
+            }
         }
     }
 
@@ -525,6 +536,7 @@ const MODULE_MOCKS_BY_REGEX = new Map([
     [/\.bundle\.xml$/, makeFixedFactory],
 ]);
 const R_DEFAULT_MODULE = /^@odoo\/(owl|hoot)/;
+const RENDER_MODULE_NAME = "@web/core/utils/render";
 const R_PATH_ADDON = /^[@/]?(\w+)/;
 const TEMPLATE_MODULE_NAME = "@web/core/templates";
 
