@@ -59,7 +59,12 @@ export function destroy(target) {
         return;
     }
     destroyed.add(app);
-    app.destroy();
+    try {
+        app.destroy();
+    } finally {
+        // Owl only forgets an app once its destruction ends without error
+        App.apps.delete(app);
+    }
 }
 
 /**
