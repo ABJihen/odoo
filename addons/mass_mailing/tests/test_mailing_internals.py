@@ -1011,3 +1011,20 @@ class TestMassMailingActions(MassMailCommon):
         action = mailing_with_attachment.action_new_mailing_from_template()
 
         self.assertNotEqual(action['context']['default_attachment_ids'], mailing_with_attachment.attachment_ids.ids)
+
+        # previewing it from the same form must show its values, not the template's defaults
+        mailing = self.env['mailing.mailing'].with_user(self.user_marketing).with_context(action['context']).create({
+            'subject': 'New Subject',
+            'body_html': '<p>New Body</p>',
+            'reply_to': 'custom.reply@example.com',
+            'reply_to_mode': 'new',
+        })
+        preview_action = mailing.action_preview()
+        for test_action in (preview_action, mailing.action_test()):
+            self.assertFalse({'default_subject', 'default_body_html'} & set(test_action['context']))
+        preview = Form.from_action(self.env(user=self.user_marketing), preview_action)
+        self.assertEqual(preview.subject, 'New Subject')
+        self.assertIn('New Body', preview.body_html)
+        self.assertEqual(preview.email_from, mailing.email_from)
+        self.assertEqual(preview.reply_to, 'custom.reply@example.com')
+        self.assertTrue(preview.preview_record_ref)
