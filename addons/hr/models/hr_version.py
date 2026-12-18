@@ -96,7 +96,9 @@ class HrVersion(models.Model):
         tracking=1)
     spouse_complete_name = fields.Char(string="Spouse Legal Name", groups="hr.group_hr_user", tracking=1)
     spouse_birthdate = fields.Date(string="Spouse Birthdate", groups="hr.group_hr_user", tracking=1)
-    children = fields.Integer(string='Dependent Children', groups="hr.group_hr_user", tracking=1)
+    children = fields.Integer(
+        string='Dependent Children', compute='_compute_children', store=True, readonly=False,
+        groups="hr.group_hr_user", tracking=1)
 
     # Work Information
     department_id = fields.Many2one('hr.department', check_company=True, tracking=1, index=True)
@@ -215,6 +217,11 @@ class HrVersion(models.Model):
         for version in self:
             if version.employee_id:
                 version.company_id = version.employee_id.company_id
+
+    @api.depends('employee_id.children_ids')
+    def _compute_children(self):
+        for version in self:
+            version.children = len(version.employee_id.children_ids)
 
     @api.depends('work_location_id')
     def _compute_address_id(self):
