@@ -273,21 +273,29 @@ class Monetary(Field[float, Decimal]):
         # retrieve currency from values or record
         currency_field_name = self.get_currency_field(record)
         currency_field = record._fields[currency_field_name]
+        # the field the currency comes from: itself, or the first field of its related path
+        source_field = record._fields[currency_field.related.split('.')[0]] if currency_field.related else currency_field
 
         if values and currency_field_name in values:
             dummy = record.new({currency_field_name: values[currency_field_name]})
             currency = dummy[currency_field_name]
-        elif values and currency_field.related and currency_field.related.split('.')[0] in values:
-            related_field_name = currency_field.related.split('.')[0]
-            dummy = record.new({related_field_name: values[related_field_name]})
+        elif values and currency_field.related and source_field.name in values:
+            dummy = record.new({source_field.name: values[source_field.name]})
             currency = dummy[currency_field_name]
+        elif values and not currency_field.store and source_field.compute and not source_field.store:
+            # On create, 'record' is the empty model (the row isn't inserted
+            # yet), so a currency computed from a non-stored computed field
+            # (itself, or the first field of its related path) can't be read
+            # from it, nor precomputed: compute it from 'values' on a new record.
+            # Stored computed or related fields should be precomputed instead,
+            # which costs nothing here.
+            currency = record.sudo().new(values)[currency_field_name]
         else:
             # Note: this is wrong if 'record' is several records with different
             # currencies, which is functional nonsense and should not happen.
             # sudo and only fetch the currency record in case the user doesn't
             # have the read permission of the currency field.
             currency = record[:1].sudo().with_context(prefetch_fields=False)[currency_field_name]
-            currency = currency.with_env(record.env)
 
         if currency:
             return currency.round(convert_to_decimal(value, digits=currency.decimal_places))
