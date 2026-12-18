@@ -659,6 +659,9 @@ export function decorateEmojis(element) {
     );
     for (let i = 0; i < nodes.snapshotLength; i++) {
         const node = nodes.snapshotItem(i);
+        if (node.textContent.search(EMOJI_REGEX) === -1) {
+            continue;
+        }
         const span = document.createElement("span");
         setElementContent(
             span,
