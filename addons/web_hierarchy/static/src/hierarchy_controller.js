@@ -1,16 +1,19 @@
-import { Component, signal, t, useProps } from "@odoo/owl";
+import { Component, signal, t, useProps, proxy, computed } from "@odoo/owl";
 
 import { useLayoutEffect } from "@web/owl2/utils";
 import { useModelWithSampleData } from "@web/model/model";
 import { addFieldDependencies, extractFieldsFromArchInfo } from "@web/model/relational_model/utils";
 import { useSetupAction } from "@web/search/action_hook";
+import { useService } from "@web/core/utils/hooks";
 import { CogMenu } from "@web/search/cog_menu/cog_menu";
 import { Layout } from "@web/search/layout";
 import { SearchBar } from "@web/search/search_bar/search_bar";
 import { useSearchBarToggler } from "@web/search/search_bar/search_bar_toggler";
 import { standardViewProps } from "@web/views/standard_view_props";
-import { useViewButtons } from "@web/views/view_button/view_button_hook";
+import { executeButtonCallback, useViewButtons } from "@web/views/view_button/view_button_hook";
 import { ActionHelper } from "@web/views/action_helper";
+
+import { HierarchyPager } from "./hierarchy_pager";
 
 export class HierarchyController extends Component {
     static components = {
@@ -18,6 +21,7 @@ export class HierarchyController extends Component {
         CogMenu,
         SearchBar,
         ActionHelper,
+        HierarchyPager,
     };
     static template = "web_hierarchy.HierarchyView";
 
@@ -31,59 +35,49 @@ export class HierarchyController extends Component {
 
     rootRef = signal.ref();
 
+    displayNoContent = computed(() => this.model.root?.count === 0);
+    pagerUpdateTotal = computed(() => this.model.root.hasLimitedCount ? () => this.model.root.fetchCount() : undefined);
+
     setup() {
-        const { parentFieldName, childFieldName } = this.props.archInfo;
-        const { activeFields, fields } = extractFieldsFromArchInfo(
-            this.props.archInfo,
-            this.props.fields
-        );
-        const additionalFields = [{ name: parentFieldName }];
-        if (childFieldName) {
-            additionalFields.push({ name: childFieldName });
-        }
+        const { parentFieldName } = this.props.archInfo;
+        const { activeFields, fields } = extractFieldsFromArchInfo(this.props.archInfo, this.props.fields);
+        const additionalFields = [{ name: "display_name" }, {name: parentFieldName, type: "many2one"}];
         addFieldDependencies(activeFields, fields, additionalFields);
         const modelConfig = this.props.state?.modelState?.config || {};
-        this.model = useModelWithSampleData(this.props.Model, {
-            config: modelConfig,
-            resModel: this.props.resModel,
-            activeFields,
+        this.model = proxy(useModelWithSampleData(this.props.Model, {
+            config: {
+                ...modelConfig,
+                resModel: this.props.resModel,
+                activeFields,
+                fields,
+            },
             defaultOrderBy: this.props.archInfo.defaultOrder,
-            fields,
             parentFieldName,
-            childFieldName,
-        });
+        }));
         useViewButtons(this.rootRef, {
-            beforeExecuteAction: this.beforeExecuteActionButton.bind(this),
-            afterExecuteAction: this.afterExecuteActionButton.bind(this),
-            reload: this.model.reload.bind(this.model),
+            reload: this.model.load.bind(this.model),
         });
-        const { setScrollFromState } = useSetupAction({
+        useSetupAction({
             rootRef: this.rootRef,
             getLocalState: () => ({
                 modelState: this.model.exportState(),
             }),
         });
-        useLayoutEffect(
-            (isReady) => {
-                if (isReady) {
-                    setScrollFromState();
-                }
-            },
-            () => [this.model.isReady()]
-        );
         this.searchBarToggler = useSearchBarToggler();
+        this.uiService = useService("ui");
     }
 
     get displayNoContent() {
         return this.model.isReady() && this.model.resIds.length === 0;
     }
 
-    async openRecord(node, newWindow) {
-        const activeIds = this.model.root.resIds;
-        this.props.selectRecord(node.resId, { activeIds, newWindow });
+    openRecord(record, newWindow) {
+        const activeIds = this.model.root.records.map((record) => record.resId);
+        this.props.selectRecord(record.resId, { activeIds, newWindow });
     }
 
-    async beforeExecuteActionButton(clickParams) {}
+    async onClickCreate(_ev, newWindow) {
+        return executeButtonCallback(this.rootRef(), () => this.props.createRecord(newWindow));
+    }
 
-    async afterExecuteActionButton(clickParams) {}
 }
