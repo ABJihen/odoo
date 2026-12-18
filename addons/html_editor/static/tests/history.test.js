@@ -1521,3 +1521,113 @@ describe("normalization on undo/redo", () => {
         expect(getContent(el)).toBe('<p>\ufeff<a href="#">\ufefflink\ufeff</a>\ufeffa[]b</p>');
     });
 });
+
+describe("node ids vs history tracking", () => {
+    const withCommit = (editor, callback) => {
+        callback();
+        editor.shared.history.commit();
+    };
+
+    test("adding a node between two unobserved nodes is recorded", async () => {
+        const { editor } = await setupEditor(`<p>a</p>`);
+        const p = editor.editable.querySelector("p");
+        // Distinct attributes, so normalization does not merge the spans.
+        const createSpan = (text) => {
+            const span = editor.document.createElement("span");
+            span.dataset.test = text;
+            span.textContent = text;
+            return span;
+        };
+        const [unobservedA, unobservedB] = ["b", "c"].map(createSpan);
+        editor.shared.domObserver.ignore(() => p.append(unobservedA, unobservedB));
+        const span = createSpan("x");
+        withCommit(editor, () => unobservedA.after(span));
+        expect(editor.shared.history.getCommits().length).toBe(2);
+        undo(editor);
+        expect(span.isConnected).toBe(false);
+        redo(editor);
+        expect(span.parentNode).toBe(p);
+    });
+
+    test("known node re-added with ignore() stays observed", async () => {
+        // Unlike a new node ("node addition to unobserved node is also
+        // unobserved"): embedded components put known nodes back in place
+        // with ignore().
+        const { editor } = await setupEditor(`<p><span>a</span></p>`);
+        const p = editor.editable.querySelector("p");
+        const span = p.querySelector("span");
+        withCommit(editor, () => span.remove());
+        editor.shared.domObserver.ignore(() => p.append(span));
+        const commitCount = editor.shared.history.getCommits().length;
+        const child = editor.document.createElement("span");
+        withCommit(editor, () => span.append(child));
+        expect(editor.shared.history.getCommits().length).toBe(commitCount + 1);
+    });
+
+    describe("FEFF mutations are not savable", () => {
+        // Simulates keeping FEFF additions and removals out of history.
+        class UnsavableFeffPlugin extends Plugin {
+            static id = "unsavableFeff";
+            resources = {
+                is_mutation_savable_predicates: (mutation) => {
+                    const nodes = [...mutation.addedNodes, ...mutation.removedNodes];
+                    if (
+                        mutation.type === NATIVE_MUTATION_TYPES.CHILD_LIST &&
+                        nodes.length &&
+                        nodes.every(
+                            (node) => node.nodeType === Node.TEXT_NODE && node.data === "\ufeff"
+                        )
+                    ) {
+                        return false;
+                    }
+                },
+            };
+        }
+        for (const filterFeffs of [false, true]) {
+            const config = filterFeffs ? { includePlugins: [UnsavableFeffPlugin] } : {};
+            const suffix = filterFeffs ? " (FEFFs filtered)" : " (control)";
+
+            test("savepoint reverts a link insertion" + suffix, async () => {
+                const { el, editor } = await setupEditor(`<p>a[]b</p>`, { config });
+                editor.shared.selection.stageSelection();
+                const restore = editor.shared.history.makeSavePoint();
+                editor.shared.dom.insert(parseHTML(editor.document, `<a href="#">x</a>`));
+                editor.shared.history.commit();
+                expect(getContent(el)).toBe(`<p>a\ufeff<a href="#">\ufeffx\ufeff</a>\ufeff[]b</p>`);
+                restore();
+                expect(getContent(el)).toBe(`<p>a[]b</p>`);
+            });
+
+            test("savepoint reverts text typed after a link" + suffix, async () => {
+                const { el, editor } = await setupEditor(`<p><a href="#">link</a>[]b</p>`, {
+                    config,
+                });
+                editor.shared.selection.stageSelection();
+                const restore = editor.shared.history.makeSavePoint();
+                await insertText(editor, "a");
+                expect(getContent(el)).toBe(
+                    `<p>\ufeff<a href="#">\ufefflink\ufeff</a>\ufeffa[]b</p>`
+                );
+                restore();
+                expect(getContent(el)).toBe(
+                    `<p>\ufeff<a href="#">\ufefflink\ufeff</a>\ufeff[]b</p>`
+                );
+            });
+
+            test("undo/redo of text typed after a link" + suffix, async () => {
+                const { el, editor } = await setupEditor(`<p><a href="#">link</a>[]b</p>`, {
+                    config,
+                });
+                await insertText(editor, "a");
+                undo(editor);
+                expect(getContent(el)).toBe(
+                    `<p>\ufeff<a href="#">\ufefflink\ufeff</a>\ufeff[]b</p>`
+                );
+                redo(editor);
+                expect(getContent(el)).toBe(
+                    `<p>\ufeff<a href="#">\ufefflink\ufeff</a>\ufeffa[]b</p>`
+                );
+            });
+        }
+    });
+});
