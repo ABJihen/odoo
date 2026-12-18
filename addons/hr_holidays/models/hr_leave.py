@@ -1110,6 +1110,7 @@ class HrLeave(models.Model):
                     if average_day_hours:
                         hours = min(hours, average_day_hours)
                 else:
+<<<<<<< 30a7e53124c01769d8e30fa035262c34605daafd
                     days = hours / calendar.hours_per_day
             elif leave.work_entry_type_request_unit == 'day' and check_work_entry_type:
                 # list of tuples (day, hours)
@@ -1121,6 +1122,24 @@ class HrLeave(models.Model):
                     days = (leave.request_date_to - leave.request_date_from).days + 1
                     hours_per_day = calendar.hours_per_day if calendar else leave.employee_id.sudo().resource_calendar_id.hours_per_day
                     hours = days * (hours_per_day or HOURS_PER_DAY)
+||||||| 755ec1869cca3d54806e37f96425dece227d09f5
+                    work_days_data = work_days_data_mapped[leave.date_from, leave.date_to, leave.work_entry_type_id.include_public_holidays_in_duration, calendar, leave.work_entry_type_id.allow_request_on_top][leave.employee_id.id]
+                    hours, days = work_days_data['hours'], work_days_data['days']
+                    if (hours, days) == (0, 0) and leave.work_entry_type_id.count_as == "working_time":
+                        hours = leave.request_hour_to - leave.request_hour_from
+=======
+                    work_days_data = work_days_data_mapped[leave.date_from, leave.date_to, leave.work_entry_type_id.include_public_holidays_in_duration, calendar, leave.work_entry_type_id.allow_request_on_top][leave.employee_id.id]
+                    hours, days = work_days_data['hours'], work_days_data['days']
+                    if (hours, days) == (0, 0) and leave.work_entry_type_id.count_as == "working_time":
+                        hours = leave.request_hour_to - leave.request_hour_from
+                    if leave.work_entry_type_request_unit == 'hour' and calendar:
+                        work_time_per_day_list = work_time_per_day_mapped[leave.date_from, leave.date_to, leave.work_entry_type_id.include_public_holidays_in_duration, calendar, leave.work_entry_type_id.allow_request_on_top][leave.employee_id.id]
+                        days = float_round(sum(
+                            day_hours / day_work_hours
+                            for day, day_hours in work_time_per_day_list
+                            if (day_work_hours := sum(calendar._get_working_attendances()._filter_by_date(day).mapped('duration_hours')))
+                        ), precision_rounding=0.001)
+>>>>>>> b21647ff611df63dd0fb8f0e1e0e495f5a6c17b8
             else:
                 work_days_data = work_days_data_mapped[leave.date_from, leave.date_to, leave.work_entry_type_id.include_public_holidays_in_duration, calendar, leave.work_entry_type_id.allow_request_on_top][leave.employee_id.id]
                 hours, days = work_days_data['hours'], work_days_data['days']
