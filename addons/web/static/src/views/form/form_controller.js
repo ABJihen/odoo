@@ -164,6 +164,12 @@ export class FormController extends Component {
         this.ui = useService("ui");
         this.offlineService = useService("offline");
         useBus(this.ui.bus, "resize", this.render);
+        useBus(this.offlineService.bus, "ORM-SYNCED", ({ detail: { key, result } }) => {
+            const { root } = this.model;
+            if (key === root.offlineId && !root.resId) {
+                root.setOfflineSavedResId(result[0].id);
+            }
+        });
 
         this.archInfo = this.props.archInfo;
         const { create, edit } = this.archInfo.activeActions;
