@@ -1927,6 +1927,8 @@ class ChromeBrowser:
     ):
         headless_switches = {
             '--headless': '',
+            '--disable-frame-rate-limit': '',  # Do not cap requestAnimationFrame at 60 Hz: Owl renders wait for a frame
+            '--disable-gpu-vsync': '',  # Do not wait for a (virtual) display refresh between frames
             '--disable-extensions': '',  # Disable all chrome extensions
             '--disable-component-extensions-with-background-pages': '',  # Disable built-in extensions (e.g., PDF viewer, Hangouts...)
             '--disable-background-networking': '',  # Stop background requests (telemetry, updates, safe browsing)
