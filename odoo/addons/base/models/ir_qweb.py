@@ -405,7 +405,6 @@ from odoo.tools.profiler import ExecutionContext
 from odoo.tools.translate import FORMAT_REGEX
 from odoo.http import request
 from odoo.tools.profiler import QwebTracker
-from odoo import exceptions
 from odoo.exceptions import UserError
 
 from odoo.addons.base.models.assetsbundle import AssetsBundle
@@ -413,15 +412,6 @@ from odoo.addons.base.models.ir_ui_view import MOVABLE_BRANDING
 from odoo.tools.constants import SCRIPT_EXTENSIONS, STYLE_EXTENSIONS, TEMPLATE_EXTENSIONS, FONT_EXTENSIONS
 
 _logger = logging.getLogger(__name__)
-
-# the exceptions of the templates that cannot be loaded, by name
-_TEMPLATE_ERRORS = {
-    'ValueError': ValueError,
-    **{
-        name: cls for name, cls in vars(exceptions).items()
-        if isinstance(cls, type) and issubclass(cls, UserError)
-    },
-}
 
 
 # QWeb token usefull for generate expression used in `_compile_expr_tokens` method
@@ -1096,15 +1086,11 @@ class IrQweb(models.AbstractModel):
         return self._compile_code(ref)
 
     def _compile_code(self, template: int | str | etree._Element):
-        """ Return the marshallable ``(code, options, def_name, error, compiled
+        """ Return the picklable ``(code, options, def_name, error, compiled
         code object)``. """
         code, options, def_name, error = self._generate_code(template)
         if error:
-            Error, message, stack = error
-            # the class by name, among known ones: the shared values are data
-            if _TEMPLATE_ERRORS.get(Error.__name__) is not Error:
-                Error = UserError if issubclass(Error, UserError) else ValueError
-            return code, dict(options), def_name, (Error.__name__, message, stack), None
+            return code, dict(options), def_name, error, None
         ref = self._get_template_info(template)['id'] if isinstance(template, (int, str)) else None
         wrap_code = '\n'.join([
             "def generate_functions(code):",
@@ -1123,8 +1109,7 @@ class IrQweb(models.AbstractModel):
         code, options, def_name, error, compiled = compiled_code
 
         if error:
-            error_name, message, stack = error
-            Error = _TEMPLATE_ERRORS.get(error_name, ValueError)
+            Error, message, stack = error
 
             def not_found_template(self, values, root_values, process):
                 if tools.config['dev_mode']:

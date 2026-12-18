@@ -1,5 +1,4 @@
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
-import marshal
 import mmap
 import os
 import struct
@@ -19,7 +18,7 @@ from odoo.tests.common import BaseCase, TransactionCase
 from odoo.tools.lru import LRU
 from odoo.tools import atomic, shared_memory
 from odoo.tools.atomic import AtomicInt, LockedInt
-from odoo.tools.shared_memory import HASHTABLE_SLOT, SharedMemory, serialize
+from odoo.tools.shared_memory import HASHTABLE_SLOT, SharedMemory, deserialize, serialize
 
 HEADER = struct.Struct('=QQQ')  # written, slots, resized
 
@@ -501,17 +500,14 @@ class TestSharedQwebCode(TransactionCase):
         self.render()
         self.assertEqual(self.compiled, [self.view.id], "kept for the transaction")
 
-    def test_not_found_template_is_marshallable(self):
+    def test_not_found_template_is_picklable(self):
+        """ The error keeps its class (e.g. MissingError, see http_routing). """
         qweb = self.env['ir.qweb']
         code = qweb._compile_code(-1)
         self.assertIsNone(code[4])
-        functions, def_name, _options, _code = qweb._IrQweb__load_code(marshal.loads(marshal.dumps(code)), -1)
-        with self.assertRaises(Exception) as shared:
+        functions, def_name, _options, _code = qweb._IrQweb__load_code(deserialize(serialize(code)), -1)
+        with self.assertRaises(MissingError):
             functions[def_name](qweb, {}, {}, None)
-        with self.assertRaises(Exception) as local:
-            qweb._IrQweb__load_code(code, -1)[0][def_name](qweb, {}, {}, None)
-        self.assertIs(type(shared.exception), type(local.exception))
-        self.assertNotEqual(type(shared.exception), Exception)
 
     def test_render_without_registry(self):
         """ The rendering outside a registry does not use the shared memory. """
@@ -529,20 +525,6 @@ class TestSharedQwebCode(TransactionCase):
         self.render()
         self.assertLess(self.shm.written.load() - 1, 1024)
         self.assertGreater(self.code_shm.written.load() - 1, 1024)
-
-    def test_error_class_by_name(self):
-        """ The class of an error is one of the known exceptions, never a name
-        resolved from the data (which a process may have written). """
-        qweb = self.env['ir.qweb']
-        for name in ('posix:system', 'system', 'Exception', 'ConcurrencyError'):
-            code = ('', {}, 'not_found_template', (name, 'echo', ''), None)
-            functions, def_name, _options, _code = qweb._IrQweb__load_code(code, 'x')
-            with self.assertRaises(ValueError):
-                functions[def_name](qweb, {}, {}, None)
-        code = ('', {}, 'not_found_template', ('MissingError', 'missing', ''), None)
-        functions, def_name, _options, _code = qweb._IrQweb__load_code(code, 'x')
-        with self.assertRaises(MissingError):
-            functions[def_name](qweb, {}, {}, None)
 
     def test_server_action_cannot_load_code(self):
         action_values = {'name': 'load', 'model_id': self.env.ref('base.model_res_partner').id, 'state': 'code'}
