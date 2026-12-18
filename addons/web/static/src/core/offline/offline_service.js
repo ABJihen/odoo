@@ -1,4 +1,4 @@
-import { markRaw } from "@odoo/owl";
+import { EventBus, markRaw } from "@odoo/owl";
 import { browser } from "@web/core/browser/browser";
 import { ConnectionLostError, rpc, rpcBus } from "@web/core/network/rpc";
 import { registry } from "@web/core/registry";
@@ -42,6 +42,7 @@ class OfflineManager extends Reactive {
 
         this.env = env;
         this.orm = orm;
+        this.bus = markRaw(new EventBus());
         this._idb = window.isSecureContext
             ? markRaw(new IndexedDB("offline", session.registry_hash + CRYPTO_ALGO))
             : new FakeIndexedDB();
@@ -433,8 +434,14 @@ class OfflineManager extends Reactive {
                     await new Promise((r) => browser.setTimeout(r, 1000)); // Waits 1 second
                 }
                 try {
-                    await this.orm.silent.call(value.model, value.method, value.args, value.kwargs);
+                    const result = await this.orm.silent.call(
+                        value.model,
+                        value.method,
+                        value.args,
+                        value.kwargs
+                    );
                     this.removeScheduledORM(key);
+                    this.bus.trigger("ORM-SYNCED", { key, result });
                 } catch (e) {
                     if (e instanceof ConnectionLostError) {
                         break;
