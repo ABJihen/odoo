@@ -1019,6 +1019,30 @@ class TestSaleProject(TestSaleProjectCommon):
                 "Project's sale order shouldn't have change as it was already set.",
             )
 
+    def test_onchange_sale_line_id_without_sales_access(self):
+        """
+        Ensure a Project Manager without Sales access can link a Sales Order Item
+        to a project without being blocked by an AccessError or unintentionally
+        linking the project to a reinvoicing Sales Order.
+        """
+        pm_user = new_test_user(
+            self.env,
+            login='PM',
+            groups='project.group_project_manager',
+        )
+        sale_order = self.env['sale.order'].create({
+            'partner_id': self.partner.id,
+            'order_line': [Command.create({'product_id': self.product_order_service1.id})],
+        })
+        project = self.env['project.project'].with_user(pm_user).new({
+            'name': 'Project',
+            'sale_line_id': sale_order.order_line.id,
+        })
+        project._onchange_sale_line_id()
+        self.assertEqual(project.sale_line_id, sale_order.order_line)
+        self.assertEqual(project.sale_order_id, sale_order)
+        self.assertFalse(project.sudo().reinvoiced_sale_order_id)
+
     def test_task_compute_sale_order_id(self):
         """
         Check whether a task's sale_order_id is set iff its partner_id matches
