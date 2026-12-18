@@ -1210,9 +1210,22 @@ $-o-carousel-controllers-size: var(--CarouselControllers-size, var(--o-bs-spacer
 }
 
 %o_horizontal_controllers {
+    // Allow clicks on empty space to reach the clickable slide underneath.
     pointer-events: none;
 
+<<<<<<< fb6eb08177f5c65d9945454532e5e0ade56802c2
     @media (min-width: 768px) {
+||||||| a7b7519cc3f28da9fa18b3d43b8f42ae21ae2903
+    @include media-breakpoint-up(md) {
+=======
+    // Keep controls interactive, target the indicators wrapper rather than
+    // individual buttons so overflowing indicators remain scrollable.
+    .carousel-indicators, .carousel-control-prev, .carousel-control-next, .o_carousel_pause {
+        pointer-events: auto;
+    }
+
+    @include media-breakpoint-up(md) {
+>>>>>>> b3ffb901a15bfa3d576e41c647f385060afbe61c
         .carousel-indicators {
             position: relative;
             min-width: 0;
@@ -1232,12 +1245,22 @@ $-o-carousel-controllers-size: var(--CarouselControllers-size, var(--o-bs-spacer
         }
     }
 
+<<<<<<< fb6eb08177f5c65d9945454532e5e0ade56802c2
     /* Allow clicks to pass through the carousel control's wrapper, while
        keeping the control buttons/indicators clickable. */
     .carousel-indicators > *, .carousel-control-prev, .carousel-control-next, .o_carousel_pause {
         pointer-events: auto;
     }
 
+||||||| a7b7519cc3f28da9fa18b3d43b8f42ae21ae2903
+    // Allow clicks to pass through the carousel control's wrapper, while
+    // keeping the control buttons/indicators clickable.
+    .carousel-indicators > *, .carousel-control-prev, .carousel-control-next, .o_carousel_pause {
+        pointer-events: auto;
+    }
+
+=======
+>>>>>>> b3ffb901a15bfa3d576e41c647f385060afbe61c
     .o_arrows_wrapper {
         display: flex;
     }
@@ -1455,16 +1478,38 @@ $-o-carousel-controllers-size: var(--CarouselControllers-size, var(--o-bs-spacer
         &:not(.s_carousel_arrows_hidden), &:not(.o_carousel_pause_btn_hidden) {
             .carousel-indicators {
                 min-height: $-o-carousel-controllers-size;
+                margin: 0 var(--o-carousel-indicators-right) map-get($spacers, 3) var(--o-carousel-indicators-left);
             }
         }
         &.o_carousel_pause_btn_hidden:not(.s_carousel_arrows_hidden) .carousel-indicators {
+<<<<<<< fb6eb08177f5c65d9945454532e5e0ade56802c2
             margin: 0 $-margin-x var(--o-bs-spacer-3);
+||||||| a7b7519cc3f28da9fa18b3d43b8f42ae21ae2903
+            margin: 0 $-margin-x map-get($spacers, 3);
+=======
+            --o-carousel-indicators-left: #{$-margin-x};
+            --o-carousel-indicators-right: #{$-margin-x};
+>>>>>>> b3ffb901a15bfa3d576e41c647f385060afbe61c
         }
         &.s_carousel_arrows_hidden:not(.o_carousel_pause_btn_hidden) .carousel-indicators {
+<<<<<<< fb6eb08177f5c65d9945454532e5e0ade56802c2
             margin: 0 0 var(--o-bs-spacer-3) $-margin-x;
+||||||| a7b7519cc3f28da9fa18b3d43b8f42ae21ae2903
+            margin: 0 0 map-get($spacers, 3) $-margin-x;
+=======
+            --o-carousel-indicators-left: #{$-margin-x};
+            --o-carousel-indicators-right: 0;
+>>>>>>> b3ffb901a15bfa3d576e41c647f385060afbe61c
         }
         &:not(.s_carousel_arrows_hidden, .o_carousel_pause_btn_hidden) .carousel-indicators {
+<<<<<<< fb6eb08177f5c65d9945454532e5e0ade56802c2
             margin: 0 $-margin-x var(--o-bs-spacer-3) calc(#{$-margin-x} + var(--o-bs-spacer-5));
+||||||| a7b7519cc3f28da9fa18b3d43b8f42ae21ae2903
+            margin: 0 $-margin-x map-get($spacers, 3) calc(#{$-margin-x} + #{map-get($spacers, 5)});
+=======
+            --o-carousel-indicators-left: calc(#{$-margin-x} + #{map-get($spacers, 5)});
+            --o-carousel-indicators-right: #{$-margin-x};
+>>>>>>> b3ffb901a15bfa3d576e41c647f385060afbe61c
         }
     }
 
@@ -1473,6 +1518,16 @@ $-o-carousel-controllers-size: var(--CarouselControllers-size, var(--o-bs-spacer
     .carousel-indicators,
     .o_carousel_pause {
         position: absolute;
+    }
+
+    // Only take the needed width so the rest of the slide stays clickable.
+    &:not(.s_carousel_controllers_indicators_outside) {
+        > .carousel-indicators {
+            left: var(--o-carousel-indicators-left, #{$carousel-control-width});
+            right: var(--o-carousel-indicators-right, #{$carousel-control-width});
+            max-width: fit-content;
+            margin-inline: auto;
+        }
     }
 
     .carousel-control-prev, .carousel-control-next {
@@ -1522,6 +1577,7 @@ $-o-carousel-controllers-size: var(--CarouselControllers-size, var(--o-bs-spacer
         }
     }
 
+<<<<<<< fb6eb08177f5c65d9945454532e5e0ade56802c2
     /* Allow clicks to pass through the carousel control's wrapper, while
        keeping the control indicators clickable. */
     .carousel-indicators {
@@ -1531,6 +1587,18 @@ $-o-carousel-controllers-size: var(--CarouselControllers-size, var(--o-bs-spacer
         }
     }
 
+||||||| a7b7519cc3f28da9fa18b3d43b8f42ae21ae2903
+    // Allow clicks to pass through the carousel control's wrapper, while
+    // keeping the control indicators clickable.
+    .carousel-indicators {
+        pointer-events: none;
+        > * {
+            pointer-events: auto;
+        }
+    }
+
+=======
+>>>>>>> b3ffb901a15bfa3d576e41c647f385060afbe61c
     .carousel-control-prev-icon, .carousel-control-next-icon, .o_carousel_pause_icon {
         width: $-o-carousel-controllers-size;
         height: $-o-carousel-controllers-size;
