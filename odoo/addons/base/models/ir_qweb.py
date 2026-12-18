@@ -414,10 +414,6 @@ from odoo.tools.constants import SCRIPT_EXTENSIONS, STYLE_EXTENSIONS, TEMPLATE_E
 
 _logger = logging.getLogger(__name__)
 
-# {digest of the compiled code: its loaded functions}; the digest comes with the
-# code unmarshalled from the shared memory by every transaction (hashing a code
-# object costs more than loading it)
-_LOADED_CODE = LRU(_REGISTRY_CACHES['templates'])
 # the exceptions of the templates that cannot be loaded, by name
 _TEMPLATE_ERRORS = {
     'ValueError': ValueError,
@@ -1101,32 +1097,30 @@ class IrQweb(models.AbstractModel):
 
     def _compile_code(self, template: int | str | etree._Element):
         """ Return the marshallable ``(code, options, def_name, error, compiled
-        code object, digest of the compiled code)``. """
+        code object)``. """
         code, options, def_name, error = self._generate_code(template)
         if error:
             Error, message, stack = error
             # the class by name, among known ones: the shared values are data
             if _TEMPLATE_ERRORS.get(Error.__name__) is not Error:
                 Error = UserError if issubclass(Error, UserError) else ValueError
-            return code, dict(options), def_name, (Error.__name__, message, stack), None, None
+            return code, dict(options), def_name, (Error.__name__, message, stack), None
         ref = self._get_template_info(template)['id'] if isinstance(template, (int, str)) else None
         wrap_code = '\n'.join([
             "def generate_functions(code):",
             indent_code(code, 1),
             "    return template_functions",
         ])
-        filename = f"<{ref}>"
-        digest = hashlib.sha256(f"{filename}\n{wrap_code}".encode()).digest()
-        return code, dict(options), def_name, None, compile(wrap_code, filename, 'exec'), digest
+        return code, dict(options), def_name, None, compile(wrap_code, f"<{ref}>", 'exec')
 
     def _generate_code_uncached(self, template: int | str | etree._Element):
         assert isinstance(self, IrQweb)
         return self.__load_code(self._compile_code(template), template)
 
     def __load_code(self, compiled_code: tuple, template):
-        """ Return the functions of the compiled code, they are loaded once per
-        digest. Private (name-mangled): ``safe_eval`` cannot call it. """
-        code, options, def_name, error, compiled, digest = compiled_code
+        """ Return the functions of the compiled code. Private (name-mangled):
+        ``safe_eval`` cannot call it. """
+        code, options, def_name, error, compiled = compiled_code
 
         if error:
             error_name, message, stack = error
@@ -1142,12 +1136,10 @@ class IrQweb(models.AbstractModel):
 
             return {'not_found_template': not_found_template}, 'not_found_template', frozendict(options), ''
 
-        template_functions = _LOADED_CODE.get(digest)
-        if template_functions is None:
-            globals_dict = self.__prepare_globals()
-            globals_dict['__builtins__'] = globals_dict  # So that unknown/unsafe builtins are never added.
-            unsafe_eval(compiled, globals_dict)
-            template_functions = _LOADED_CODE[digest] = globals_dict['generate_functions'](code)
+        globals_dict = self.__prepare_globals()
+        globals_dict['__builtins__'] = globals_dict  # So that unknown/unsafe builtins are never added.
+        unsafe_eval(compiled, globals_dict)
+        template_functions = globals_dict['generate_functions'](code)
         return template_functions, def_name, frozendict(options), code
 
     def _generate_code(self, template: int | str | etree._Element):

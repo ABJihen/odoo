@@ -501,18 +501,6 @@ class TestSharedQwebCode(TransactionCase):
         self.render()
         self.assertEqual(self.compiled, [self.view.id], "kept for the transaction")
 
-    def test_loaded_once_per_digest(self):
-        qweb = self.env['ir.qweb']
-        code = qweb._compile_code(self.view.id)
-        functions = qweb._IrQweb__load_code(code, 'x')[0]
-        self.assertIs(qweb._IrQweb__load_code(code, 'x')[0], functions)
-        # the same code from the shared memory reuses them
-        data = marshal.dumps(code)
-        del code
-        copy = marshal.loads(data)
-        self.assertIs(qweb._IrQweb__load_code(copy, 'x')[0], functions,
-                      "kept after the first code object is gone (e.g. with its transaction)")
-
     def test_not_found_template_is_marshallable(self):
         qweb = self.env['ir.qweb']
         code = qweb._compile_code(-1)
@@ -547,11 +535,11 @@ class TestSharedQwebCode(TransactionCase):
         resolved from the data (which a process may have written). """
         qweb = self.env['ir.qweb']
         for name in ('posix:system', 'system', 'Exception', 'ConcurrencyError'):
-            code = ('', {}, 'not_found_template', (name, 'echo', ''), None, None)
+            code = ('', {}, 'not_found_template', (name, 'echo', ''), None)
             functions, def_name, _options, _code = qweb._IrQweb__load_code(code, 'x')
             with self.assertRaises(ValueError):
                 functions[def_name](qweb, {}, {}, None)
-        code = ('', {}, 'not_found_template', ('MissingError', 'missing', ''), None, None)
+        code = ('', {}, 'not_found_template', ('MissingError', 'missing', ''), None)
         functions, def_name, _options, _code = qweb._IrQweb__load_code(code, 'x')
         with self.assertRaises(MissingError):
             functions[def_name](qweb, {}, {}, None)
@@ -560,7 +548,7 @@ class TestSharedQwebCode(TransactionCase):
         action_values = {'name': 'load', 'model_id': self.env.ref('base.model_res_partner').id, 'state': 'code'}
         with self.assertRaises((NameError, ValidationError)):
             self.env['ir.actions.server'].create({
-                **action_values, 'code': "env['ir.qweb']._IrQweb__load_code(('', {}, 'x', None, None, None), 'x')",
+                **action_values, 'code': "env['ir.qweb']._IrQweb__load_code(('', {}, 'x', None, None), 'x')",
             })
         action = self.env['ir.actions.server'].create({
             **action_values, 'code': "env['ir.qweb']._load_code(('', {}, 'x', ('ValueError', 'm', ''), None), 'x')",
