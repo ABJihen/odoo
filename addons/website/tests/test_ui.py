@@ -973,6 +973,51 @@ class TestUi(HttpCaseWithWebsiteUser):
             login="admin",
         )
 
+    def test_website_seo_page_url(self):
+        website = self.env.ref("base.default_website")
+        page = self.env["website.page"].create({
+            "name": "SEO Test Page",
+            "type": "qweb",
+            "arch": '<t t-call="website.layout"><h1>Title</h1></t>',
+            "key": "test.optimize_seo_test_page",
+            "url": "/optimize-seo-test-page",
+            "is_published": True,
+        })
+        self.start_tour(
+            "/odoo/action-website.action_website_pages_list",
+            "website.test_pages_list_optimize_seo",
+            login="admin",
+        )
+
+        self.start_tour(
+            self.env["website"].get_client_action_url("/optimize-seo-test-page"),
+            "website.test_website_seo_page_url",
+            login="admin",
+        )
+        # Saving the SEO metadata of the generic page copied it for the website
+        website_page = self.env["website.page"].search([
+            ("key", "=", page.key),
+            ("website_id", "=", website.id),
+        ])
+        self.assertEqual(website_page.url, "/optimize-seo-test-page-new")
+        self.assertEqual(page.url, "/optimize-seo-test-page", "The other websites should keep the generic page")
+        self.assertTrue(self.env["website.rewrite"].search([
+            ("url_from", "=", "/optimize-seo-test-page"),
+            ("url_to", "=", "/optimize-seo-test-page-new"),
+            ("redirect_type", "=", "301"),
+        ]), "The old URL should be redirected to the new one")
+
+        self.add_fr_language_to_website()
+        self.start_tour(
+            self.env["website"].get_client_action_url("/fr/optimize-seo-test-page-new"),
+            "website.test_website_seo_page_url_translated",
+            login="admin",
+        )
+        website_page.invalidate_recordset()
+        self.assertEqual(website_page.with_context(lang="fr_FR").url, "/optimize-seo-test-page-fr")
+        self.assertEqual(website_page.url, "/optimize-seo-test-page-new", "Only the French URL should change")
+        self.assertFalse(self.env["website.rewrite"].search([("url_to", "=", "/optimize-seo-test-page-fr")]))
+
     @mute_logger("odoo.http")
     def test_website_replace_remove_image(self):
         self.start_tour(self.env['website'].get_client_action_url("/", True), "website_replace_remove_image", login="admin")
