@@ -50,6 +50,22 @@ registry.category("views").add("mrp_load_samples_list", {
     Renderer: MrpLoadSamplesListRenderer,
 });
 
+export class MrpProductionListRenderer extends MrpLoadSamplesListRenderer {
+    get canResequenceRows() {
+        // The default requires sorting by sequence first, MOs are sorted by date_start first
+        return this.props.list.canResequence() && !this.props.readonly && !this.props.list.isGrouped;
+    }
+
+    isSortable(_column) {
+        return false;
+    }
+}
+
+registry.category("views").add("mrp_production_list", {
+    ...listView,
+    Renderer: MrpProductionListRenderer,
+});
+
 export class MrpLoadSamplesKanbanRenderer extends KanbanRenderer {
     static components = {
         ...KanbanRenderer.components,
